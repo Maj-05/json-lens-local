@@ -1,6 +1,6 @@
 # JSON Lens
 
-在本地对照两份 API 返回值或插件配置。解压后保留目录结构，用现代浏览器打开 index.html。无需构建、安装依赖或启动服务。部分受管设备会禁止本地 HTML。
+在本地对照两份 API 返回值或插件配置。解压后保留目录结构，用现代浏览器打开 index.html。无需构建、安装依赖或启动服务。部分受管设备会禁止本地 HTML，也可以通过已有的本地静态服务器访问项目目录下的 index.html。
 
 1. 载入人工合成示例，或在 A、B 分别粘贴或导入 UTF-8 JSON。导入覆盖对应侧，清空会移除两侧内容。
 2. 可单独格式化。点击比较或按 Ctrl / ⌘ + Enter。解析器提供可靠偏移时选中出错位置，行列从 1 开始，列按 UTF-16 计算。
@@ -18,7 +18,7 @@
 
 ## 验证
 
-Node 20+ 运行 `node --test`。公开仓库的工作流仅运行逻辑测试，使用标准 ubuntu-latest。
+Node 20+ 运行 `node --test`。公开仓库的工作流仅运行逻辑测试，使用标准 Ubuntu 和 Windows 运行器，分别测试 Node 22 和 24。
 
 可选本地浏览器测试需 Python 3、Playwright 和 Chromium。运行 `python tests/browser.py`；若环境禁止 file URL，可运行 `python tests/browser.py --mock`，在断网浏览器中由 Playwright 拦截 localhost 请求并直接提供四个静态文件，无需监听端口。此模式不能验证 file URL 策略。移动尺寸为模拟视口。
 
