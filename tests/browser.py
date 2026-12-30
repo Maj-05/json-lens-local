@@ -1,0 +1,55 @@
+"""Optional local smoke test with Python Playwright and system Chromium."""
+from pathlib import Path
+import json
+import shutil
+import sys
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+    print(browser.version)
+    for width in [320, 390, 1440]:
+        p = browser.new_page(viewport=dict(width=width, height=850), offline=True,
+                             has_touch=width < 500, is_mobile=width < 500)
+        p.set_default_timeout(12000)
+        issues = []
+        p.on("pageerror", lambda e: issues.append(str(e)))
+        p.on("request", lambda r: issues.append(r.url) if r.url.startswith("http") and not r.url.startswith("http://localhost/") else None)
+        root = Path(__file__).resolve().parents[1]
+        if "--mock" in sys.argv:
+            for name in ["index.html", "app.js", "lens.js", "style.css"]:
+                p.route("http://localhost/"+name, lambda route: route.fulfill(path=root/route.request.url.split("/")[-1]))
+            p.goto("http://localhost/index.html")
+        else:
+            p.goto((root/"index.html").as_uri())
+        p.click("#example")
+        assert p.locator(".row").count() == 5
+        p.click("#clear")
+        with p.expect_file_chooser() as chooser:
+            p.get_by_text("导入", exact=True).first.click()
+        chooser.value.set_files(dict(name="a.json", mimeType="application/json",
+                                     buffer=b'{"a/b":null}'))
+        p.get_by_text("格式化").first.click()
+        assert '\n' in p.input_value("#left")
+        p.fill("#right", '{\n"x":1,}')
+        p.keyboard.press("Control+Enter")
+        print(p.locator("aside").last.inner_text())
+        assert "第 2 行，第 7 列" in p.locator("aside").last.inner_text()
+        p.fill("#right", '{"a/b":"<img src=x>"}')
+        p.click("#run")
+        assert p.locator("img").count() == 0
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        with p.expect_download() as d:
+            p.click("#save")
+        assert json.loads(d.value.path().read_text()) == [
+            dict(op="type", path="/a~1b", before=None, after="<img src=x>")]
+        p.click("#copy")
+        p.get_by_text("已复制报告", exact=True).wait_for()
+        print(width, p.inner_text("p"))
+        p.fill("#left","null")
+        assert p.is_disabled("#save") and not p.locator(".row").count()
+        p.reload()
+        assert p.input_value("#left") == ""
+        assert not issues, issues
+        p.close()
+    browser.close()
