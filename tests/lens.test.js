@@ -42,3 +42,37 @@ test('structure allowlist and independent view',()=>{
   assert.deepEqual(structure(root),[{op:'type',path:''}])
   assert.deepEqual(filter(changes,'""',''),[])
 })
+
+const {replay} = require('../lens')
+function verify(a,b) {
+  const report = JSON.stringify(diff(a,b))
+  assert.deepEqual(JSON.parse(replay(a,b,report)),parse(b))
+}
+test('replay roots, equality and suffix operations',()=>{
+  verify('1','2')
+  verify('null','{"":false}')
+  verify('{"x":1,"y":2}','{"y":2,"x":1}')
+  verify('[[1,2,3],[0],[],3,4,5]','[[2],[1,2,3],[null]]')
+  verify('[]',JSON.stringify(Array.from({length:500},(_,i)=>i)))
+})
+test('replay own properties and pointer escapes',()=>{
+  verify('{"":{"~1/":[0,1,2]},"constructor":1}',
+    '{"":{"~1/":[1]},"__proto__":{"polluted":true},"prototype":null}')
+  verify('{"__proto__":{"a":1}}','{"__proto__":{"a":2}}')
+  assert.equal({}.polluted,undefined)
+})
+test('reject invalid, stale, oversized and structure-only reports',()=>{
+  const a = '[1,2,3]', b = '[4]'
+  const rows = diff(a,b)
+  for (const change of [{op:'move'},{path:'/01'},{path:'/~2'},{before:null}]) {
+    const bad = rows.slice()
+    bad[2] = {...bad[2],...change}
+    assert.throws(()=>replay(a,b,JSON.stringify(bad)))
+  }
+  assert.throws(()=>replay(a,b,JSON.stringify(require('../lens').structure(rows))))
+  assert.throws(()=>replay(a,'[]',JSON.stringify(rows)))
+  assert.throws(()=>replay(a,b,' '.repeat(524289)))
+  assert.throws(()=>replay('[]',JSON.stringify(Array(501).fill(1)),'[]'))
+  assert.throws(()=>replay(' '.repeat(limit+1),b,'[]'))
+  verify(a,b)
+})
