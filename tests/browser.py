@@ -65,13 +65,38 @@ with sync_playwright() as pw:
             with p.expect_download() as result:
                 p.click("#save"+suffix)
             assert json.loads(result.value.path().read_text()) == expected
+        p.click("#replay")
+        assert "验证通过" in p.inner_text("#verdict")
+        assert json.loads(p.text_content("#preview")) == json.loads(p.input_value("#right"))
+        assert p.input_value("#left") == "{}" and not p.locator("img").count()
         p.click("#reset")
         assert p.locator(".row").count() == 3
         p.fill("#right","null")
         p.click("#run")
         p.fill("#path",'""')
         assert p.locator(".row").count() == 1
-        print(width, p.inner_text("p"))
+        p.click("#replay")
+        assert p.text_content("#preview") == "null"
+        before = '{"":[1,2,3,4],"~/":[]}'
+        after = '{"":[2],"~/":[0,1],"__proto__":{"x":"<img src=x>"}}'
+        p.fill("#left",before)
+        assert p.is_hidden("#preview") and p.is_disabled("#replay")
+        p.fill("#right",after)
+        p.click("#run")
+        p.click("#replay")
+        assert json.loads(p.text_content("#preview")) == json.loads(after)
+        assert p.input_value("#left") == before and p.input_value("#right") == after
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        large = "[" + ",".join(["1e-6"]*15000) + "]"
+        p.fill("#left","null")
+        p.fill("#right",large)
+        p.click("#run")
+        p.click("#replay")
+        assert "上限" in p.inner_text("#verdict")
+        assert p.is_hidden("#preview") and p.text_content("#preview") == ""
+        assert p.input_value("#right") == large and p.input_value("#left") == "null"
+        print(width, "replay verified")
+        p.fill("#left","false")
         p.fill("#left","null")
         assert p.is_disabled("#save") and not p.locator(".row").count()
         p.reload()
