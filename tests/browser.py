@@ -11,10 +11,12 @@ with sync_playwright() as pw:
     for width in [320, 390, 1440]:
         p = browser.new_page(viewport=dict(width=width, height=850), offline=True,
                              has_touch=width < 500, is_mobile=width < 500)
+        p.context.grant_permissions(["clipboard-read", "clipboard-write"])
         p.set_default_timeout(12000)
         issues = []
+        allowed = {"http://localhost/"+n for n in ("index.html","app.js","lens.js","style.css")}
         p.on("pageerror", lambda e: issues.append(str(e)))
-        p.on("request", lambda r: issues.append(r.url) if r.url.startswith("http") and not r.url.startswith("http://localhost/") else None)
+        p.on("request", lambda r: issues.append(r.url) if r.url.startswith("http") and r.url not in allowed else None)
         root = Path(__file__).resolve().parents[1]
         if "--mock" in sys.argv:
             for name in ["index.html", "app.js", "lens.js", "style.css"]:
@@ -43,8 +45,32 @@ with sync_playwright() as pw:
             p.click("#save")
         assert json.loads(d.value.path().read_text()) == [
             dict(op="type", path="/a~1b", before=None, after="<img src=x>")]
-        p.click("#copy")
-        p.get_by_text("已复制报告", exact=True).wait_for()
+        p.fill("#left", "{}")
+        p.fill("#right", '{"":null,"~/":"<img src=x>","__proto__":"secret"}')
+        p.click("#run")
+        assert not p.locator("img").count()
+        p.fill("#path", "/~0~1")
+        assert p.locator(".row").count() == 1
+        p.select_option("#op", "remove")
+        assert p.locator(".row").count() == 0
+        full = [dict(op="add", path=k, after=v) for k,v in
+                [("/",None),("/__proto__","secret"),("/~0~1","<img src=x>")]]
+        for suffix, title, expected in [
+            ("Structure","结构",[dict(op=r["op"],path=r["path"]) for r in full]),
+            ("","完整",full)
+        ]:
+            p.click("#copy"+suffix)
+            p.get_by_text("已复制"+title+"报告（全部 3 项）", exact=True).wait_for()
+            assert json.loads(p.evaluate("navigator.clipboard.readText()")) == expected
+            with p.expect_download() as result:
+                p.click("#save"+suffix)
+            assert json.loads(result.value.path().read_text()) == expected
+        p.click("#reset")
+        assert p.locator(".row").count() == 3
+        p.fill("#right","null")
+        p.click("#run")
+        p.fill("#path",'""')
+        assert p.locator(".row").count() == 1
         print(width, p.inner_text("p"))
         p.fill("#left","null")
         assert p.is_disabled("#save") and not p.locator(".row").count()
